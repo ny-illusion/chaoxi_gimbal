@@ -47,6 +47,11 @@
 
 /* USER CODE BEGIN PV */
 
+volatile uint16_t pitch_angle_raw;       // 编码器原始角度，0～8191
+volatile int16_t  pitch_rpm;             // 实测转速，带正负号
+volatile uint32_t pitch_feedback_ms;     // 最近一帧到达的毫秒时间
+volatile uint32_t pitch_feedback_count;  // 上电后收到的有效反馈帧数
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -94,6 +99,24 @@ int main(void)
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
   RC_SBUS_Start(&huart1);
+
+  CAN_FilterTypeDef filter = {0};
+  filter.FilterBank = 0;
+  filter.SlaveStartFilterBank = 14;
+  filter.FilterMode = CAN_FILTERMODE_IDMASK;
+  filter.FilterScale = CAN_FILTERSCALE_32BIT;
+  filter.FilterIdHigh = 0x209U << 5;       // F407 硬件滤波器中标准 ID 的位置
+  filter.FilterMaskIdHigh = 0x7FFU << 5;   // 匹配全部 11 位 ID
+  filter.FilterMaskIdLow = CAN_ID_EXT | CAN_RTR_REMOTE;  // 只收标准数据帧
+  filter.FilterFIFOAssignment = CAN_FILTER_FIFO0;
+  filter.FilterActivation = CAN_FILTER_ENABLE;
+
+if (HAL_CAN_ConfigFilter(&hcan1, &filter) != HAL_OK ||
+    HAL_CAN_Start(&hcan1) != HAL_OK ||
+    HAL_CAN_ActivateNotification(&hcan1, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK) {
+    Error_Handler();
+}
+  
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -157,6 +180,22 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
   RC_SBUS_ReadByte(huart);
 }
+
+void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
+{
+    CAN_RxHeaderTypeDef header;
+    uint8_t data[8];
+
+    if (hcan->Instance != CAN1) return;
+    if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &header, data) != HAL_OK) return;
+    if (header.StdId != 0x209U || header.DLC != 8U) return;
+
+    pitch_angle_raw = (uint16_t)(((uint16_t)data[0] << 8) | data[1]);
+    pitch_rpm = (int16_t)(((uint16_t)data[2] << 8) | data[3]);
+    pitch_feedback_ms = HAL_GetTick();
+    pitch_feedback_count++;
+}
+
 /* USER CODE END 4 */
 
 /**
