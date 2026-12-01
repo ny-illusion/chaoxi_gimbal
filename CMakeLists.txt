@@ -56,6 +56,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/gimbal_sbus_receiver.c
     Core/Src/gimbal_remote_communication.c
     Core/Src/gimbal_pitch_feedback.c
+    Core/Src/gimbal_imu.c
+    Core/Src/gimbal_pitch_control.c
+    Core/Src/gimbal_friction_wheels.c
 )
 
 # Add include paths

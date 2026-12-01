@@ -24,29 +24,52 @@
   ******************************************************************************
   */
 /* USER CODE END Header */
+
+/* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "stm32f4xx_it.h"
+/* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 /* USER CODE END Includes */
+
+/* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN TD */
 /* USER CODE END TD */
+
+/* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 /* USER CODE END PD */
+
+/* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
 /* USER CODE END PM */
+
+/* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN PV */
 /* USER CODE END PV */
+
+/* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN PFP */
 /* USER CODE END PFP */
+
+/* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 /* USER CODE END 0 */
+
+/* External variables --------------------------------------------------------*/
 extern CAN_HandleTypeDef hcan1;
 extern TIM_HandleTypeDef htim6;
 extern UART_HandleTypeDef huart1;
 /* USER CODE BEGIN EV */
 /* USER CODE END EV */
 
-void NMI_Handler(void)  // 中断向量入口，CubeMX 生成；不可屏蔽中断
+/******************************************************************************/
+/*           Cortex-M4 Processor Interruption and Exception Handlers          */
+/******************************************************************************/
+/**
+  * @brief This function handles Non maskable interrupt.
+  */
+void NMI_Handler(void)
 {
   /* USER CODE BEGIN NonMaskableInt_IRQn 0 */
   /* USER CODE END NonMaskableInt_IRQn 0 */
@@ -57,51 +80,66 @@ void NMI_Handler(void)  // 中断向量入口，CubeMX 生成；不可屏蔽中�
   /* USER CODE END NonMaskableInt_IRQn 1 */
 }
 
-void HardFault_Handler(void)  // 中断向量入口，CubeMX 生成；硬故障
+/**
+  * @brief This function handles Hard fault interrupt.
+  */
+void HardFault_Handler(void)
 {
   /* USER CODE BEGIN HardFault_IRQn 0 */
   /* USER CODE END HardFault_IRQn 0 */
-    while (1)
-    {
+  while (1)
+  {
     /* USER CODE BEGIN W1_HardFault_IRQn 0 */
     /* USER CODE END W1_HardFault_IRQn 0 */
-    }
+  }
 }
 
-void MemManage_Handler(void)  // 中断向量入口，CubeMX 生成；存储管理故障
+/**
+  * @brief This function handles Memory management fault.
+  */
+void MemManage_Handler(void)
 {
   /* USER CODE BEGIN MemoryManagement_IRQn 0 */
   /* USER CODE END MemoryManagement_IRQn 0 */
-    while (1)
-    {
+  while (1)
+  {
     /* USER CODE BEGIN W1_MemoryManagement_IRQn 0 */
     /* USER CODE END W1_MemoryManagement_IRQn 0 */
-    }
+  }
 }
 
-void BusFault_Handler(void)  // 中断向量入口，CubeMX 生成；总线故障
+/**
+  * @brief This function handles Pre-fetch fault, memory access fault.
+  */
+void BusFault_Handler(void)
 {
   /* USER CODE BEGIN BusFault_IRQn 0 */
   /* USER CODE END BusFault_IRQn 0 */
-    while (1)
-    {
+  while (1)
+  {
     /* USER CODE BEGIN W1_BusFault_IRQn 0 */
     /* USER CODE END W1_BusFault_IRQn 0 */
-    }
+  }
 }
 
-void UsageFault_Handler(void)  // 中断向量入口，CubeMX 生成；用法故障
+/**
+  * @brief This function handles Undefined instruction or illegal state.
+  */
+void UsageFault_Handler(void)
 {
   /* USER CODE BEGIN UsageFault_IRQn 0 */
   /* USER CODE END UsageFault_IRQn 0 */
-    while (1)
-    {
+  while (1)
+  {
     /* USER CODE BEGIN W1_UsageFault_IRQn 0 */
     /* USER CODE END W1_UsageFault_IRQn 0 */
-    }
+  }
 }
 
-void SVC_Handler(void)  // 中断向量入口，CubeMX 生成；系统服务调用
+/**
+  * @brief This function handles System service call via SWI instruction.
+  */
+void SVC_Handler(void)
 {
   /* USER CODE BEGIN SVCall_IRQn 0 */
   /* USER CODE END SVCall_IRQn 0 */
@@ -109,7 +147,10 @@ void SVC_Handler(void)  // 中断向量入口，CubeMX 生成；系统服务调�
   /* USER CODE END SVCall_IRQn 1 */
 }
 
-void DebugMon_Handler(void)  // 中断向量入口，CubeMX 生成；调试监控
+/**
+  * @brief This function handles Debug monitor.
+  */
+void DebugMon_Handler(void)
 {
   /* USER CODE BEGIN DebugMonitor_IRQn 0 */
   /* USER CODE END DebugMonitor_IRQn 0 */
@@ -117,7 +158,10 @@ void DebugMon_Handler(void)  // 中断向量入口，CubeMX 生成；调试监�
   /* USER CODE END DebugMonitor_IRQn 1 */
 }
 
-void PendSV_Handler(void)  // 中断向量入口，CubeMX 生成；可挂起系统服务
+/**
+  * @brief This function handles Pendable request for system service.
+  */
+void PendSV_Handler(void)
 {
   /* USER CODE BEGIN PendSV_IRQn 0 */
   /* USER CODE END PendSV_IRQn 0 */
@@ -125,40 +169,60 @@ void PendSV_Handler(void)  // 中断向量入口，CubeMX 生成；可挂起系�
   /* USER CODE END PendSV_IRQn 1 */
 }
 
-void SysTick_Handler(void)  // 中断向量入口，CubeMX 生成；系统滴答
+/**
+  * @brief This function handles System tick timer.
+  */
+void SysTick_Handler(void)
 {
   /* USER CODE BEGIN SysTick_IRQn 0 */
   /* USER CODE END SysTick_IRQn 0 */
-    HAL_IncTick();  // HAL 库，递增 HAL 毫秒计数
+  HAL_IncTick();
   /* USER CODE BEGIN SysTick_IRQn 1 */
   /* USER CODE END SysTick_IRQn 1 */
 }
 
-void CAN1_RX0_IRQHandler(void)  // 中断向量入口，CubeMX 生成；CAN1 接收 FIFO0
+/******************************************************************************/
+/* STM32F4xx Peripheral Interrupt Handlers                                    */
+/* Add here the Interrupt Handlers for the used peripherals.                  */
+/* For the available peripheral interrupt handler names,                      */
+/* please refer to the startup file (startup_stm32f4xx.s).                    */
+/******************************************************************************/
+
+/**
+  * @brief This function handles CAN1 RX0 interrupts.
+  */
+void CAN1_RX0_IRQHandler(void)
 {
   /* USER CODE BEGIN CAN1_RX0_IRQn 0 */
   /* USER CODE END CAN1_RX0_IRQn 0 */
-    HAL_CAN_IRQHandler(&hcan1);  // HAL 库，分派 CAN 中断
+  HAL_CAN_IRQHandler(&hcan1);
   /* USER CODE BEGIN CAN1_RX0_IRQn 1 */
   /* USER CODE END CAN1_RX0_IRQn 1 */
 }
 
-void USART1_IRQHandler(void)  // 中断向量入口，CubeMX 生成；USART1
+/**
+  * @brief This function handles USART1 global interrupt.
+  */
+void USART1_IRQHandler(void)
 {
   /* USER CODE BEGIN USART1_IRQn 0 */
   /* USER CODE END USART1_IRQn 0 */
-    HAL_UART_IRQHandler(&huart1);  // HAL 库，分派串口中断
+  HAL_UART_IRQHandler(&huart1);
   /* USER CODE BEGIN USART1_IRQn 1 */
   /* USER CODE END USART1_IRQn 1 */
 }
 
-void TIM6_DAC_IRQHandler(void)  // 中断向量入口，CubeMX 生成；TIM6 更新与 DAC 共用
+/**
+  * @brief This function handles TIM6 global interrupt, DAC1 and DAC2 underrun error interrupts.
+  */
+void TIM6_DAC_IRQHandler(void)
 {
   /* USER CODE BEGIN TIM6_DAC_IRQn 0 */
   /* USER CODE END TIM6_DAC_IRQn 0 */
-    HAL_TIM_IRQHandler(&htim6);  // HAL 库，分派定时器中断
+  HAL_TIM_IRQHandler(&htim6);
   /* USER CODE BEGIN TIM6_DAC_IRQn 1 */
   /* USER CODE END TIM6_DAC_IRQn 1 */
 }
+
 /* USER CODE BEGIN 1 */
 /* USER CODE END 1 */

@@ -24,35 +24,49 @@
   ******************************************************************************
   */
 /* USER CODE END Header */
+
+/* Define to prevent recursive inclusion -------------------------------------*/
 #ifndef __STM32F4xx_IT_H
 #define __STM32F4xx_IT_H
+
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
+
+/* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 /* USER CODE END Includes */
+
+/* Exported types ------------------------------------------------------------*/
 /* USER CODE BEGIN ET */
 /* USER CODE END ET */
+
+/* Exported constants --------------------------------------------------------*/
 /* USER CODE BEGIN EC */
 /* USER CODE END EC */
+
+/* Exported macro ------------------------------------------------------------*/
 /* USER CODE BEGIN EM */
 /* USER CODE END EM */
-    void NMI_Handler(void);  // 中断向量入口，CubeMX 生成；不可屏蔽中断
-    void HardFault_Handler(void);  // 中断向量入口，CubeMX 生成；硬故障
-    void MemManage_Handler(void);  // 中断向量入口，CubeMX 生成；存储管理故障
-    void BusFault_Handler(void);  // 中断向量入口，CubeMX 生成；总线故障
-    void UsageFault_Handler(void);  // 中断向量入口，CubeMX 生成；用法故障
-    void SVC_Handler(void);  // 中断向量入口，CubeMX 生成；系统服务调用
-    void DebugMon_Handler(void);  // 中断向量入口，CubeMX 生成；调试监控
-    void PendSV_Handler(void);  // 中断向量入口，CubeMX 生成；可挂起系统服务
-    void SysTick_Handler(void);  // 中断向量入口，CubeMX 生成；系统滴答
-    void CAN1_RX0_IRQHandler(void);  // 中断向量入口，CubeMX 生成；CAN1 接收 FIFO0
-    void USART1_IRQHandler(void);  // 中断向量入口，CubeMX 生成；USART1
-    void TIM6_DAC_IRQHandler(void);  // 中断向量入口，CubeMX 生成；TIM6 更新与 DAC 共用
+
+/* Exported functions prototypes ---------------------------------------------*/
+void NMI_Handler(void);
+void HardFault_Handler(void);
+void MemManage_Handler(void);
+void BusFault_Handler(void);
+void UsageFault_Handler(void);
+void SVC_Handler(void);
+void DebugMon_Handler(void);
+void PendSV_Handler(void);
+void SysTick_Handler(void);
+void CAN1_RX0_IRQHandler(void);
+void USART1_IRQHandler(void);
+void TIM6_DAC_IRQHandler(void);
 /* USER CODE BEGIN EFP */
 /* USER CODE END EFP */
+
 #ifdef __cplusplus
 }
 #endif
-#endif
+
+#endif /* __STM32F4xx_IT_H */

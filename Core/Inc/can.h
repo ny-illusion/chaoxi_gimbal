@@ -25,23 +25,33 @@
   ******************************************************************************
   */
 /* USER CODE END Header */
+/* Define to prevent recursive inclusion -------------------------------------*/
 #ifndef __CAN_H__
 #define __CAN_H__
+
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
+/* Includes ------------------------------------------------------------------*/
 #include "main.h"
+
 /* USER CODE BEGIN Includes */
 /* USER CODE END Includes */
-    extern CAN_HandleTypeDef hcan1;
+
+extern CAN_HandleTypeDef hcan1;
+
 /* USER CODE BEGIN Private defines */
 /* USER CODE END Private defines */
-    void MX_CAN1_Init(void);  // CubeMX 生成，配置 CAN1 为 1 Mbit/s 标准工作模式
+
+void MX_CAN1_Init(void);
+
 /* USER CODE BEGIN Prototypes */
 /* USER CODE END Prototypes */
+
 #ifdef __cplusplus
 }
 #endif
-#endif
+
+#endif /* __CAN_H__ */
+

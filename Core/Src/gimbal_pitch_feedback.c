@@ -4,7 +4,7 @@
  * @board 云台板
  * @vehicle_function 提供俯仰轴位置、转速和反馈新鲜度的观测值。
  * @inputs CAN1 FIFO0 接收通知和反馈帧、HAL 毫秒计数。
- * @outputs 原有的 pitch_angle_raw、pitch_rpm、pitch_feedback_ms、pitch_feedback_count。
+ * @outputs 编码器角度、转速、转矩电流原始值、反馈时间和帧计数。
  * @dependencies can.h、main.h、STM32F4 HAL bxCAN。
  * @note 重构说明：本文件行为与原代码保持一致。主函数启动接收，FIFO0 中断回调更新反馈。
  */
@@ -15,6 +15,7 @@
 
 volatile uint16_t pitch_angle_raw;  // 5 号俯仰轴的单圈编码器计数
 volatile int16_t pitch_rpm;  // 俯仰轴的有符号转速，单位 rpm
+volatile int16_t pitch_torque_current_raw;  // 俯仰电机反馈的有符号转矩电流原始值
 volatile uint32_t pitch_feedback_ms;  // 云台板最近收到 0x209 的毫秒时间
 volatile uint32_t pitch_feedback_count;  // 云台板收到的有效俯仰反馈帧数
 
@@ -47,6 +48,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)  // HAL 回调�
     if (rx_header.StdId != 0x209U || rx_header.DLC != 8U) return;  // 只解析 5 号 GM6020 的 8 字节反馈
     pitch_angle_raw = (uint16_t)(((uint16_t)payload[0] << 8) | payload[1]);  // 俯仰单圈编码器读数，0～8191
     pitch_rpm = (int16_t)(((uint16_t)payload[2] << 8) | payload[3]);  // 俯仰实际转速，高字节在前，单位 rpm
+    pitch_torque_current_raw = (int16_t)(((uint16_t)payload[4] << 8) | payload[5]);  // 实际转矩电流，高字节在前
     pitch_feedback_ms = HAL_GetTick();  // HAL 库，读取本板的毫秒计数
     pitch_feedback_count++;
 }

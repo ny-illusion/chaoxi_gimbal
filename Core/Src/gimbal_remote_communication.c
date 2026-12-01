@@ -24,7 +24,9 @@ void gimbal_forward_remote_if_due(void)  // 项目函数，每 10 ms 尝试向�
     uint32_t now_ms = HAL_GetTick();  // HAL 库，读取本板的毫秒计数
     if ((uint32_t)(now_ms - last_attempt_ms) < CHASSIS_REMOTE_PERIOD_MS) return;
     last_attempt_ms = now_ms;
-    if (previous_mailbox != 0U && HAL_CAN_IsTxMessagePending(&hcan1, previous_mailbox))  // HAL 库，查询上一帧是否仍在等待发送
+    // 本板还发送俯仰命令，先核对原邮箱中仍是遥控帧，再撤销。
+    if (previous_mailbox != 0U && HAL_CAN_IsTxMessagePending(&hcan1, previous_mailbox) &&
+        (hcan1.Instance->sTxMailBox[POSITION_VAL(previous_mailbox)].TIR >> 21) == CHASSIS_REMOTE_CAN_ID)
     {
         HAL_CAN_AbortTxRequest(&hcan1, previous_mailbox);  // HAL 库，撤销上一周期滞留的遥控帧
         return;

@@ -11,11 +11,17 @@
 #ifndef GIMBAL_PITCH_FEEDBACK_H
 #define GIMBAL_PITCH_FEEDBACK_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 void gimbal_pitch_feedback_start(void);
+extern volatile uint16_t pitch_angle_raw;  // 5 号俯仰电机的单圈编码器读数
+extern volatile int16_t pitch_torque_current_raw;  // 5 号俯仰电机反馈的实际转矩电流原始值
+extern volatile uint32_t pitch_feedback_ms;  // 最近一帧俯仰反馈的本机接收时间，单位 ms
+extern volatile uint32_t pitch_feedback_count;  // 已接收的俯仰反馈帧数
 
 #ifdef __cplusplus
 }

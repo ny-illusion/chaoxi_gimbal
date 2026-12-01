@@ -2,13 +2,12 @@
 /**
   ******************************************************************************
   * @file main.c
-  * @brief 完成云台板上电初始化，在裸机主循环中转发遥控数据。
+  * @brief 初始化云台板，在主循环中转发遥控数据并更新摩擦轮和俯仰控制。
   * @board 云台板
-  * @vehicle_function 启动遥控输入及俯仰反馈接收，向底盘提供操作员输入。
+  * @vehicle_function 启动遥控输入、双轮 PWM 和 IMU 对地调平，并向底盘转发遥控通道。
   * @inputs 复位入口、外部时钟和各外设初始化结果。
   * @outputs 系统时钟、运行中的接收中断和主循环。
-  * @dependencies STM32F4 HAL、CubeMX 外设初始化、SBUS 接收、CAN 转发与俯仰反馈模块。
-  * @note 重构说明：本文件行为与原代码保持一致。先启动 USART1 接收，再启用 CAN 接收通知。
+  * @dependencies STM32F4 HAL、CubeMX 外设初始化、SBUS 接收、CAN 转发、摩擦轮控制、BMI088 姿态采样和俯仰控制。
   ******************************************************************************
   * @attention
   *
@@ -22,93 +21,175 @@
   ******************************************************************************
   */
 /* USER CODE END Header */
+/* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "can.h"
+#include "spi.h"
 #include "tim.h"
 #include "usart.h"
 #include "gpio.h"
+
+/* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "gimbal_sbus_receiver.h"
 #include "gimbal_remote_communication.h"
 #include "gimbal_pitch_feedback.h"
+#include "gimbal_imu.h"
+#include "gimbal_pitch_control.h"
+#include "gimbal_friction_wheels.h"
 /* USER CODE END Includes */
+
+/* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
 /* USER CODE END PTD */
+
+/* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#define SD_CHANNEL_INDEX     5U     // CH6 对应 SBUS 数组下标 5
+#define SD_ENABLE_THRESHOLD  1400U  // SD 高于此阈值时进入使能档
+#define SBUS_TIMEOUT_MS      100U   // 最近一帧超过此时限时显示红灯
 /* USER CODE END PD */
+
+/* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
 /* USER CODE END PM */
+
+/* Private variables ---------------------------------------------------------*/
+
 /* USER CODE BEGIN PV */
 /* USER CODE END PV */
 
-void SystemClock_Config(void);  // CubeMX 生成，配置 HSE、PLL 和总线分频
+/* Private function prototypes -----------------------------------------------*/
+void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
 /* USER CODE END PFP */
+
+/* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void update_sd_leds(void)  // 项目函数，根据 SD 总使能和遥控链路状态更新红绿灯
+{
+    static uint32_t last_check_ms;
+    if (HAL_GetTick() == last_check_ms) return;  // 主循环每毫秒最多检查一次
+
+    RC_SBUS_Snapshot remote;
+    RC_SBUS_CopyData(&remote);
+    last_check_ms = HAL_GetTick();  // 在复制后取时间，确保本次快照的帧龄正确
+    const uint8_t enabled = remote.valid && !remote.failsafe &&
+                            (uint32_t)(last_check_ms - remote.last_frame_ms) <= SBUS_TIMEOUT_MS &&
+                            remote.channels[SD_CHANNEL_INDEX] > SD_ENABLE_THRESHOLD;
+    HAL_GPIO_WritePin(GPIOH, GPIO_PIN_11, enabled ? GPIO_PIN_SET : GPIO_PIN_RESET);  // PH11 绿灯，使能时亮
+    HAL_GPIO_WritePin(GPIOH, GPIO_PIN_12, enabled ? GPIO_PIN_RESET : GPIO_PIN_SET);  // PH12 红灯，未使能或失联时亮
+}
 /* USER CODE END 0 */
 
-int main(void)  // CubeMX 生成入口，项目在用户区接收 SBUS 并向底盘转发
+/**
+  * @brief  The application entry point.
+  * @retval int
+  */
+int main(void)
 {
+
   /* USER CODE BEGIN 1 */
   /* USER CODE END 1 */
-    HAL_Init();  // HAL 库，初始化 HAL 和系统滴答
+
+  /* MCU Configuration--------------------------------------------------------*/
+
+  /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
+  HAL_Init();
+
   /* USER CODE BEGIN Init */
   /* USER CODE END Init */
-    SystemClock_Config();
+
+  /* Configure the system clock */
+  SystemClock_Config();
+
   /* USER CODE BEGIN SysInit */
   /* USER CODE END SysInit */
-    MX_GPIO_Init();  // CubeMX 生成，打开云台板 GPIO 端口时钟
-    MX_CAN1_Init();  // CubeMX 生成，配置 CAN1 为 1 Mbit/s 标准工作模式
-    MX_TIM6_Init();  // CubeMX 生成，配置 TIM6 为 1 ms 更新周期
-    MX_USART1_UART_Init();  // CubeMX 生成，配置 USART1 为 100000 波特、偶校验、2 个停止位
+
+  /* Initialize all configured peripherals */
+  MX_GPIO_Init();
+  MX_CAN1_Init();
+  MX_TIM6_Init();
+  MX_USART1_UART_Init();
+  MX_TIM1_Init();
+  MX_SPI1_Init();
   /* USER CODE BEGIN 2 */
     RC_SBUS_Start(&huart1);  // 项目函数，在 USART1 上启动单字节中断接收
 
     gimbal_pitch_feedback_start();
+    gimbal_friction_wheels_start();
+    gimbal_imu_start();  // 项目函数，在 SPI1 初始化后配置 BMI088
   /* USER CODE END 2 */
+
+  /* Infinite loop */
   /* USER CODE BEGIN WHILE */
     while (1)
     {
     /* USER CODE END WHILE */
+
     /* USER CODE BEGIN 3 */
         gimbal_forward_remote_if_due();  // 项目函数，每 10 ms 尝试向底盘转发五路遥控通道和有效位
+        gimbal_friction_wheels_update();
+        update_sd_leds();
+        gimbal_pitch_control_update();  // 项目函数，每 5 ms 更新 IMU 并计算俯仰电机指令
     }
   /* USER CODE END 3 */
 }
 
-void SystemClock_Config(void)  // CubeMX 生成，配置 HSE、PLL 和总线分频
+/**
+  * @brief System Clock Configuration
+  * @retval None
+  */
+void SystemClock_Config(void)
 {
-    RCC_OscInitTypeDef RCC_OscInitStruct = {0};
-    RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
-    __HAL_RCC_PWR_CLK_ENABLE();  // HAL 宏，打开PWR 时钟
-    __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
-    RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
-    RCC_OscInitStruct.HSEState = RCC_HSE_ON;
-    RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
-    RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
-    RCC_OscInitStruct.PLL.PLLM = 6;
-    RCC_OscInitStruct.PLL.PLLN = 168;
-    RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
-    RCC_OscInitStruct.PLL.PLLQ = 4;
-    if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)  // HAL 库，应用振荡器和 PLL 配置
-    {
-        Error_Handler();
-    }
-    RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
-    RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
-    RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
-    RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV4;
-    RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV2;
-    if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_5) != HAL_OK)  // HAL 库，切换时钟源并设置总线分频
-    {
-        Error_Handler();
-    }
+  RCC_OscInitTypeDef RCC_OscInitStruct = {0};
+  RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+
+  /** Configure the main internal regulator output voltage
+  */
+  __HAL_RCC_PWR_CLK_ENABLE();
+  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
+
+  /** Initializes the RCC Oscillators according to the specified parameters
+  * in the RCC_OscInitTypeDef structure.
+  */
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+  RCC_OscInitStruct.HSEState = RCC_HSE_ON;
+  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
+  RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
+  RCC_OscInitStruct.PLL.PLLM = 6;
+  RCC_OscInitStruct.PLL.PLLN = 168;
+  RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
+  RCC_OscInitStruct.PLL.PLLQ = 4;
+  if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  /** Initializes the CPU, AHB and APB buses clocks
+  */
+  RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
+                              |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2;
+  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
+  RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
+  RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV4;
+  RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV2;
+
+  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_5) != HAL_OK)
+  {
+    Error_Handler();
+  }
 }
+
 /* USER CODE BEGIN 4 */
 
 /* USER CODE END 4 */
 
-void Error_Handler(void)  // CubeMX 生成的错误处理入口
+/**
+  * @brief  This function is executed in case of error occurrence.
+  * @retval None
+  */
+void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
     __disable_irq();  // CMSIS 内核接口，错误处理时关闭可屏蔽中断
@@ -118,10 +199,16 @@ void Error_Handler(void)  // CubeMX 生成的错误处理入口
   /* USER CODE END Error_Handler_Debug */
 }
 #ifdef USE_FULL_ASSERT
-
-void assert_failed(uint8_t *file, uint32_t line)  // HAL 断言钩子，CubeMX 生成实现
+/**
+  * @brief  Reports the name of the source file and the source line number
+  *         where the assert_param error has occurred.
+  * @param  file: pointer to the source file name
+  * @param  line: assert_param error line source number
+  * @retval None
+  */
+void assert_failed(uint8_t *file, uint32_t line)
 {
   /* USER CODE BEGIN 6 */
   /* USER CODE END 6 */
 }
-#endif
+#endif /* USE_FULL_ASSERT */
