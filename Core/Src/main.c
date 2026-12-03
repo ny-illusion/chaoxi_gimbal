@@ -31,10 +31,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "gimbal_sbus_receiver.h"
-#include "gimbal_remote_communication.h"
-#include "gimbal_pitch_feedback.h"
-#include "gimbal_imu.h"
+#include "gimbal_remote_input.h"
+#include "gimbal_can_bus.h"
+#include "gimbal_attitude.h"
 #include "gimbal_pitch_control.h"
 #include "gimbal_friction_wheels.h"
 /* USER CODE END Includes */
@@ -45,9 +44,6 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define SD_CHANNEL_INDEX     5U     // CH6 对应 SBUS 数组下标 5
-#define SD_ENABLE_THRESHOLD  1400U  // SD 高于此阈值时进入使能档
-#define SBUS_TIMEOUT_MS      100U   // 最近一帧超过此时限时显示红灯
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -66,19 +62,25 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static void update_sd_leds(void)  // 项目函数，根据 SD 总使能和遥控链路状态更新红绿灯
+static void update_sd_leds(bool enabled)  // 项目函数，根据本周期的 SD 总使能更新红绿灯
 {
-    static uint32_t last_check_ms;
-    if (HAL_GetTick() == last_check_ms) return;  // 主循环每毫秒最多检查一次
-
-    RC_SBUS_Snapshot remote;
-    RC_SBUS_CopyData(&remote);
-    last_check_ms = HAL_GetTick();  // 在复制后取时间，确保本次快照的帧龄正确
-    const uint8_t enabled = remote.valid && !remote.failsafe &&
-                            (uint32_t)(last_check_ms - remote.last_frame_ms) <= SBUS_TIMEOUT_MS &&
-                            remote.channels[SD_CHANNEL_INDEX] > SD_ENABLE_THRESHOLD;
     HAL_GPIO_WritePin(GPIOH, GPIO_PIN_11, enabled ? GPIO_PIN_SET : GPIO_PIN_RESET);  // PH11 绿灯，使能时亮
     HAL_GPIO_WritePin(GPIOH, GPIO_PIN_12, enabled ? GPIO_PIN_RESET : GPIO_PIN_SET);  // PH12 红灯，未使能或失联时亮
+}
+
+static void update_gimbal(void)  // 项目函数，每毫秒最多复制一次遥控快照，各模块按自己的周期运行
+{
+    static uint32_t last_update_ms;
+    if (HAL_GetTick() == last_update_ms) return;
+    RC_SBUS_Snapshot remote;
+    RC_SBUS_CopyData(&remote);  // 中断负责收帧，本次循环的各模块共用这一份通道数据
+    last_update_ms = HAL_GetTick();  // 在复制后取时间，避免快照时间戳比本次调度时间更新
+    const bool enabled = gimbal_remote_is_enabled(&remote, last_update_ms);
+
+    gimbal_can_forward_remote(&remote, last_update_ms);  // 每 10 ms 向底盘发送遥控通道与链路状态
+    gimbal_friction_wheels_update(enabled);
+    update_sd_leds(enabled);
+    gimbal_pitch_control_update(&remote, last_update_ms);  // 每 5 ms 采样姿态并计算电机电压
 }
 /* USER CODE END 0 */
 
@@ -116,9 +118,9 @@ int main(void)
   /* USER CODE BEGIN 2 */
     RC_SBUS_Start(&huart1);  // 项目函数，在 USART1 上启动单字节中断接收
 
-    gimbal_pitch_feedback_start();
+    gimbal_can_start();
     gimbal_friction_wheels_start();
-    gimbal_imu_start();  // 项目函数，在 SPI1 初始化后配置 BMI088
+    gimbal_attitude_start();  // 项目函数，在 SPI1 初始化后配置 BMI088
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -128,10 +130,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-        gimbal_forward_remote_if_due();  // 项目函数，每 10 ms 尝试向底盘转发五路遥控通道和有效位
-        gimbal_friction_wheels_update();
-        update_sd_leds();
-        gimbal_pitch_control_update();  // 项目函数，每 5 ms 更新 IMU 并计算俯仰电机指令
+        update_gimbal();
     }
   /* USER CODE END 3 */
 }

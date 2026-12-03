@@ -53,10 +53,10 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
-    Core/Src/gimbal_sbus_receiver.c
-    Core/Src/gimbal_remote_communication.c
-    Core/Src/gimbal_pitch_feedback.c
-    Core/Src/gimbal_imu.c
+    Core/Src/gimbal_remote_input.c
+    Core/Src/gimbal_can_bus.c
+    Core/Src/motor2006.c
+    Core/Src/gimbal_attitude.c
     Core/Src/gimbal_pitch_control.c
     Core/Src/gimbal_friction_wheels.c
 )
