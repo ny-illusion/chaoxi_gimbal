@@ -87,7 +87,7 @@ static int16_t calculate_pitch_voltage(uint16_t encoder, uint32_t elapsed_ms, bo
     const float min_voltage = -PITCH_VOLTAGE_LIMIT *
         clamp((float)(distance_to_lower - PITCH_LIMIT_MARGIN) / PITCH_LIMIT_MARGIN, 0.0f, 1.0f);
     const float max_voltage = PITCH_VOLTAGE_LIMIT *
-        clamp((float)(distance_to_upper - PITCH_LIMIT_MARGIN) / PITCH_LIMIT_MARGIN, 0.0f, 1.0f);
+        clamp((float)(distance_to_upper - PITCH_LIMIT_MARGIN) / PITCH_LIMIT_MARGIN, 0.0f, 1.0f); 
 
     const float dt = (float)elapsed_ms * 0.001f;  // 实际控制间隔由 ms 换算成 s
     const float tilt_deg = gimbal_attitude.pitch_deg - PITCH_IMU_LEVEL_DEG;  // 扣除水平标定值
@@ -117,7 +117,7 @@ void gimbal_pitch_control_update(const RC_SBUS_Snapshot *remote, uint32_t sample
     last_sample_ms = sample_ms;
 
     // SD 关闭时仍采样 IMU。收到电机首帧后，才能按编码器行程计算可用电压。
-    const bool attitude_valid = gimbal_attitude_update(elapsed_ms);
+    const bool attitude_valid = gimbal_attitude_update(elapsed_ms);//俯仰更新是否有效
     PitchMotorFeedback motor;
     if (!gimbal_can_read_pitch(&motor)) return;
 

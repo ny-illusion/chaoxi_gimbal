@@ -21,10 +21,10 @@
 enum {
     REMOTE_YAW = 0,
     REMOTE_PITCH = 1,
-    REMOTE_FORWARD = 2,
-    REMOTE_STRAFE = 3,
-    REMOTE_SC = 4,
-    REMOTE_SD = 5
+    REMOTE_FORWARD = 2,//前后
+    REMOTE_STRAFE = 3,//左右
+    REMOTE_SC = 4,//自旋
+    REMOTE_SD = 5//总使能
 };
 
 typedef struct

@@ -14,52 +14,67 @@
 #include "can.h"
 #include "main.h"
 
-#define PITCH_FEEDBACK_ID    0x209U
-#define PITCH_COMMAND_ID     0x2FFU
-#define CHASSIS_REMOTE_ID    0x301U
-#define CHASSIS_REMOTE_PERIOD_MS 10U
+#define PITCH_FEEDBACK_ID    0x209U//俯仰电机反馈id
+#define PITCH_COMMAND_ID     0x2FFU//俯仰电机命令报文
+#define CHASSIS_REMOTE_ID    0x301U//底盘遥控数据帧id
+#define CHASSIS_REMOTE_PERIOD_MS 10U//底盘遥控数据帧发送周期
 
 volatile PitchMotorFeedback pitch_motor_feedback;
 volatile int16_t pitch_can_voltage;  // 最近成功写入 CAN 发送邮箱的电压给定
 
+static HAL_StatusTypeDef configure_rx_filter(CAN_HandleTypeDef *hcan,
+                                             uint32_t bank, uint32_t std_id)
+{
+    const uint32_t id_high = std_id << 5U;
+    CAN_FilterTypeDef filter = {
+        .FilterBank = bank,
+        .SlaveStartFilterBank = 14U,//分界线
+        .FilterMode = CAN_FILTERMODE_IDLIST,
+        .FilterScale = CAN_FILTERSCALE_32BIT,
+        .FilterIdHigh = id_high,
+        .FilterIdLow = 0U,
+        .FilterMaskIdHigh = id_high,
+        .FilterMaskIdLow = 0U,
+        .FilterFIFOAssignment = CAN_FILTER_FIFO0,
+        .FilterActivation = CAN_FILTER_ENABLE,
+    };
+
+    return HAL_CAN_ConfigFilter(hcan, &filter);
+}
+
 void gimbal_can_start(void)
 {
-    CAN_FilterTypeDef filter = {0};
-    filter.FilterBank = 0;
-    filter.SlaveStartFilterBank = 14;  // CAN1 使用滤波器组 0～13
-    filter.FilterMode = CAN_FILTERMODE_IDLIST;  // 32 位列表模式，精确接收两个标准数据帧
-    filter.FilterScale = CAN_FILTERSCALE_32BIT;
-    filter.FilterIdHigh = PITCH_FEEDBACK_ID << 5;  // bxCAN 标准 ID 对齐到高半字的位 15～5
-    filter.FilterIdLow = 0U;
-    filter.FilterMaskIdHigh = MOTOR2006_FEEDBACK_ID << 5;  // 列表的第二个 ID 为 0x205
-    filter.FilterMaskIdLow = 0U;
-    filter.FilterFIFOAssignment = CAN_FILTER_FIFO0;
-    filter.FilterActivation = CAN_FILTER_ENABLE;
-    if (HAL_CAN_ConfigFilter(&hcan1, &filter) != HAL_OK ||  // HAL 库，写入 CAN 硬件滤波规则
-        HAL_CAN_Start(&hcan1) != HAL_OK ||  // HAL 库，启动 CAN 控制器
-        HAL_CAN_ActivateNotification(&hcan1, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK)  // HAL 库，开启 FIFO0 待接收消息通知
+    if (configure_rx_filter(&hcan1, 0U, MOTOR2006_FEEDBACK_ID) != HAL_OK ||
+        configure_rx_filter(&hcan2, 14U, PITCH_FEEDBACK_ID) != HAL_OK ||
+        HAL_CAN_Start(&hcan1) != HAL_OK ||
+        HAL_CAN_Start(&hcan2) != HAL_OK ||
+        HAL_CAN_ActivateNotification(&hcan1, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK ||
+        HAL_CAN_ActivateNotification(&hcan2, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK)
     {
         Error_Handler();
     }
 }
 
-void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)  // HAL 回调，项目实现；更新 5 号俯仰电机的反馈
+void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)//can回调
 {
     CAN_RxHeaderTypeDef rx_header;
     uint8_t payload[8];
-    if (hcan->Instance != CAN1) return;
-    if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, payload) != HAL_OK) return;  // HAL 库，从 FIFO0 取出帧头和数据
+
+    if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, payload) != HAL_OK) return;
     if (rx_header.IDE != CAN_ID_STD || rx_header.RTR != CAN_RTR_DATA || rx_header.DLC != 8U) return;
-    if (rx_header.StdId == MOTOR2006_FEEDBACK_ID)
+
+    if (hcan->Instance == CAN1 && rx_header.StdId == MOTOR2006_FEEDBACK_ID)
     {
         Motor2006_ReadFeedback(payload);
         return;
     }
-    if (rx_header.StdId != PITCH_FEEDBACK_ID) return;
-    pitch_motor_feedback.encoder = (uint16_t)(((uint16_t)payload[0] << 8) | payload[1]);  // 各字段均为高字节在前
+
+    if (hcan->Instance != CAN2 || rx_header.StdId != PITCH_FEEDBACK_ID) return;
+
+    pitch_motor_feedback.encoder = (uint16_t)(((uint16_t)payload[0] << 8) | payload[1]);
     pitch_motor_feedback.rpm = (int16_t)(((uint16_t)payload[2] << 8) | payload[3]);
     pitch_motor_feedback.torque_current_raw = (int16_t)(((uint16_t)payload[4] << 8) | payload[5]);
-    pitch_motor_feedback.received_ms = HAL_GetTick();  // HAL 库，读取本板的毫秒计数
+    pitch_motor_feedback.received_ms = HAL_GetTick();
     pitch_motor_feedback.frame_count++;
     pitch_motor_feedback.received = true;
 }
@@ -73,20 +88,28 @@ bool gimbal_can_read_pitch(PitchMotorFeedback *feedback)  // 项目函数，在�
     return feedback->received;
 }
 
-static bool send_can_frame(uint32_t id, uint8_t payload[8], uint32_t *last_mailbox)
+static bool send_can_frame(CAN_HandleTypeDef *hcan, uint32_t id,
+                           uint8_t payload[8], uint32_t *last_mailbox)
 {
-    // 两种报文各自记录上次邮箱。邮箱可能被复用，撤销滞留帧前先核对标准 ID。
-    if (*last_mailbox && HAL_CAN_IsTxMessagePending(&hcan1, *last_mailbox) &&
-        (hcan1.Instance->sTxMailBox[POSITION_VAL(*last_mailbox)].TIR >> 21) == id)
+    if (*last_mailbox != 0U &&
+        HAL_CAN_IsTxMessagePending(hcan, *last_mailbox) &&
+        (hcan->Instance->sTxMailBox[POSITION_VAL(*last_mailbox)].TIR >> 21) == id)
     {
-        HAL_CAN_AbortTxRequest(&hcan1, *last_mailbox);
+        HAL_CAN_AbortTxRequest(hcan, *last_mailbox);
         return false;
     }
-    if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan1) == 0U) return false;
 
-    CAN_TxHeaderTypeDef header = {.StdId = id, .IDE = CAN_ID_STD, .RTR = CAN_RTR_DATA, .DLC = 8U};
+    if (HAL_CAN_GetTxMailboxesFreeLevel(hcan) == 0U) return false;
+
+    CAN_TxHeaderTypeDef header = {
+        .StdId = id,
+        .IDE = CAN_ID_STD,
+        .RTR = CAN_RTR_DATA,
+        .DLC = 8U,
+    };
     uint32_t mailbox;
-    if (HAL_CAN_AddTxMessage(&hcan1, &header, payload, &mailbox) != HAL_OK) return false;
+    if (HAL_CAN_AddTxMessage(hcan, &header, payload, &mailbox) != HAL_OK) return false;
+
     *last_mailbox = mailbox;
     return true;
 }
@@ -96,30 +119,30 @@ void gimbal_can_send_pitch_voltage(int16_t voltage)
     static uint32_t last_mailbox;
     const uint16_t raw = (uint16_t)voltage;
     uint8_t payload[8] = {(uint8_t)(raw >> 8), (uint8_t)raw};  // 5 号电机占前两字节，高字节在前
-    if (send_can_frame(PITCH_COMMAND_ID, payload, &last_mailbox)) pitch_can_voltage = voltage;
+    if (send_can_frame(&hcan2, PITCH_COMMAND_ID, payload, &last_mailbox)) pitch_can_voltage = voltage;
 }
 
 void gimbal_can_forward_remote(const RC_SBUS_Snapshot *remote, uint32_t now_ms)
 {
-    static uint32_t last_attempt_ms;
-    static uint32_t last_mailbox;
+    static uint32_t last_attempt_ms;//上次发送时间
+    static uint32_t last_mailbox;//上次发送邮箱
     if (now_ms - last_attempt_ms < CHASSIS_REMOTE_PERIOD_MS) return;
     last_attempt_ms = now_ms;
 
     // 与底盘约定的通道顺序，每路 11 位，共 55 位，低字节先发。
     static const uint8_t channels[] = {REMOTE_YAW, REMOTE_FORWARD, REMOTE_STRAFE, REMOTE_SC, REMOTE_SD};
-    uint64_t packed = 0;
+    uint64_t packed = 0;//打包后的遥控通道
     for (unsigned i = 0; i < sizeof(channels); ++i)
         packed |= (uint64_t)(remote->channels[channels[i]] & 0x7FFU) << (11U * i);
 
     uint8_t payload[8];
     for (unsigned i = 0; i < 7U; ++i) payload[i] = (uint8_t)(packed >> (8U * i));
     payload[7] = gimbal_remote_is_online(remote, now_ms);  // 底盘独立读取 SD，末字节只标记链路有效
-    send_can_frame(CHASSIS_REMOTE_ID, payload, &last_mailbox);
+    send_can_frame(&hcan1, CHASSIS_REMOTE_ID, payload, &last_mailbox);
 
     // 0x302 只传给底盘，由底盘统一发送电机组帧 0x1FF。
     static uint32_t motor2006_mailbox;
     const uint16_t bits = (uint16_t)Motor2006_Current(remote);
-    uint8_t request[8] = {(uint8_t)(bits >> 8), (uint8_t)bits};
-    send_can_frame(MOTOR2006_RELAY_ID, request, &motor2006_mailbox);
+    uint8_t request[8] = {(uint8_t)(bits >> 8), (uint8_t)bits};//m2006电机请求电流
+    send_can_frame(&hcan1, MOTOR2006_RELAY_ID, request, &motor2006_mailbox);
 }

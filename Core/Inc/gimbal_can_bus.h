@@ -22,7 +22,7 @@ typedef struct
     bool received;  // 收到首帧后保持为真，帧计数回绕时也有效
     uint32_t received_ms;  // 最近收到反馈的时间，单位 ms
     uint32_t frame_count;  // 已收到的有效反馈帧数
-} PitchMotorFeedback;
+} PitchMotorFeedback;//pitch反馈
 
 void gimbal_can_start(void);  // 项目函数，开启 CAN1 和俯仰反馈中断
 bool gimbal_can_read_pitch(PitchMotorFeedback *feedback);  // 项目函数，复制最近一帧反馈，首次收帧前返回 false

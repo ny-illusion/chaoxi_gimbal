@@ -78,7 +78,7 @@ static void update_gimbal(void)  // 项目函数，每毫秒最多复制一次�
     const bool enabled = gimbal_remote_is_enabled(&remote, last_update_ms);
 
     gimbal_can_forward_remote(&remote, last_update_ms);  // 每 10 ms 向底盘发送遥控通道与链路状态
-    gimbal_friction_wheels_update(enabled);
+    gimbal_friction_wheels_update(enabled);//摩擦轮启动
     update_sd_leds(enabled);
     gimbal_pitch_control_update(&remote, last_update_ms);  // 每 5 ms 采样姿态并计算电机电压
 }
@@ -115,6 +115,7 @@ int main(void)
   MX_USART1_UART_Init();
   MX_TIM1_Init();
   MX_SPI1_Init();
+  MX_CAN2_Init();
   /* USER CODE BEGIN 2 */
     RC_SBUS_Start(&huart1);  // 项目函数，在 USART1 上启动单字节中断接收
 
