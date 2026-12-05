@@ -34,7 +34,7 @@ static const PitchPidGains pitch_pid = {
 #define PITCH_MOTOR_SIGN         1      // 后仰时编码器和换轴后的 Pitch 均增大
 #define PITCH_IMU_LEVEL_DEG      0.0f   // 云台实际摆平时的 gimbal_attitude.pitch_deg
 #define PITCH_GRAVITY_LEVEL_VOLTAGE (-4000.0f)  // 水平时抵消后倒重力矩的 CAN 电压给定
-#define PITCH_STICK_RANGE_DEG    30.0f  // CH2 满杆时的对地俯仰角偏移，单位 °
+#define PITCH_STICK_RANGE_DEG    20.0f  // CH2 满杆时的对地俯仰角偏移，单位 °
 #define PITCH_STICK_DIRECTION    1.0f   // 原始值增大时后仰，摇杆方向相反时改为 −1
 
 extern volatile float pitch_target_deg;  // CH2 给出的目标俯仰角，单位 °
